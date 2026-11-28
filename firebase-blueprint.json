@@ -1,0 +1,359 @@
+{
+  "entities": {
+    "Poem": {
+      "title": "Poem",
+      "description": "A Kannada poem authored and managed by BNS (Bharath N S) in the digital literary archive.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique poem document identifier."
+        },
+        "slug": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "URL-safe SEO slug for the poem reading page."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Original Kannada title of the poem."
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 25000,
+          "description": "Original Kannada poem body with preserved Unicode and line breaks."
+        },
+        "englishTranslation": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 25000,
+          "description": "Optional author-provided English translation."
+        },
+        "categoryId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Reference ID of the category document in categories collection."
+        },
+        "author": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Display author attribution (e.g. BNS)."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Firebase Auth UID of the administrator who created the poem."
+        },
+        "creationDate": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "description": "Author-specified date the poem was composed (YYYY-MM-DD)."
+        },
+        "publishedDate": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 32,
+          "description": "Author-specified publication date (YYYY-MM-DD) or empty when draft."
+        },
+        "isPublished": {
+          "type": "boolean",
+          "description": "Whether the poem is publicly visible. Drafts have isPublished=false."
+        },
+        "isFeatured": {
+          "type": "boolean",
+          "description": "Whether the poem is highlighted in Featured Kavanagalu."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of document creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest update."
+        },
+        "publishedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of publication, or null when unpublished draft."
+        }
+      },
+      "required": [
+        "id",
+        "slug",
+        "title",
+        "content",
+        "englishTranslation",
+        "categoryId",
+        "author",
+        "ownerId",
+        "creationDate",
+        "publishedDate",
+        "isPublished",
+        "isFeatured",
+        "createdAt",
+        "updatedAt",
+        "publishedAt"
+      ]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "Literary theme category for classifying Kannada Kavanagalu.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique category identifier."
+        },
+        "slug": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "URL-safe category slug."
+        },
+        "nameKannada": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Category name in Kannada script."
+        },
+        "nameEnglish": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Category name in English."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500,
+          "description": "Short literary note describing the theme."
+        },
+        "order": {
+          "type": "number",
+          "description": "Display sort order index."
+        },
+        "isPublic": {
+          "type": "boolean",
+          "description": "Marks category as part of the public catalog."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Firebase Auth UID of the administrator who created the category."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of category creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": [
+        "id",
+        "slug",
+        "nameKannada",
+        "nameEnglish",
+        "description",
+        "order",
+        "isPublic",
+        "ownerId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminProfile": {
+      "title": "AdminProfile",
+      "description": "Private profile and role record for authorized author administrators.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Firebase Auth UID."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Author full display name."
+        },
+        "penName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Literary pen name (default BNS)."
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 200,
+          "description": "Verified administrator email address (private PII)."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin"],
+          "description": "Administrator authorization role."
+        },
+        "bio": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 2000,
+          "description": "Author biography text."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of profile creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of profile update."
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "penName",
+        "email",
+        "role",
+        "bio",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LibrarySetting": {
+      "title": "LibrarySetting",
+      "description": "Non-PII library bootstrap and configuration metadata.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Setting document ID (e.g. bootstrap)."
+        },
+        "initialized": {
+          "type": "boolean",
+          "description": "Indicates initial categories and first poem have been seeded."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of initialization."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest update."
+        }
+      },
+      "required": ["id", "initialized", "createdAt", "updatedAt"]
+    },
+    "ContactMessage": {
+      "title": "ContactMessage",
+      "description": "Reader message submitted via the public Contact page; readable only by the author admin.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique message identifier."
+        },
+        "senderName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Name of the reader sending the message."
+        },
+        "senderEmail": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 200,
+          "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
+          "description": "Reader reply email address (private PII)."
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Subject of the reader's message."
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 3000,
+          "description": "Body of the reader's note."
+        },
+        "isRead": {
+          "type": "boolean",
+          "description": "Whether the author has reviewed this message."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the message was sent."
+        }
+      },
+      "required": [
+        "id",
+        "senderName",
+        "senderEmail",
+        "subject",
+        "message",
+        "isRead",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/poems/{poemId}": {
+      "schema": { "$ref": "#/entities/Poem" },
+      "description": "Collection storing all Kannada poems (published poems readable publicly; drafts strictly private to admin)."
+    },
+    "/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/Category" },
+      "description": "Collection storing Kannada poetry categories (public catalog read; admin-only writes)."
+    },
+    "/adminProfiles/{uid}": {
+      "schema": { "$ref": "#/entities/AdminProfile" },
+      "description": "Private author administrator profiles and role records (PII isolated; admin-only access)."
+    },
+    "/librarySettings/{settingId}": {
+      "schema": { "$ref": "#/entities/LibrarySetting" },
+      "description": "Non-PII library bootstrap status document."
+    },
+    "/contactMessages/{messageId}": {
+      "schema": { "$ref": "#/entities/ContactMessage" },
+      "description": "Reader inquiries from the Contact page (validated public create; admin-only read/update/delete)."
+    }
+  }
+}

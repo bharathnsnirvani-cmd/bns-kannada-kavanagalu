@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect width="64" height="64" rx="12" fill="#241A16" />
+  <circle cx="32" cy="32" r="25" stroke="#B18A51" stroke-width="1.6" />
+  <circle cx="32" cy="32" r="21" stroke="#B18A51" stroke-opacity="0.35" stroke-width="1" />
+  <text
+    x="32"
+    y="37"
+    text-anchor="middle"
+    fill="#F8F3E9"
+    font-family="Georgia, 'Times New Roman', serif"
+    font-size="16"
+    font-weight="600"
+    letter-spacing="2"
+  >BNS</text>
+</svg>

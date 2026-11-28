@@ -1,0 +1,338 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: Default-deny all unmatched paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Hardened Global Primitives
+    // -------------------------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() &&
+        request.auth.uid == 'faSR19hN7qR7LzOyIC4sK5dIHm43' &&
+        request.auth.token.email == 'bharathnsnirvani@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/adminProfiles/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/adminProfiles/$(request.auth.uid)).data.role == 'admin'
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidSlug(slug) {
+      return slug is string && slug.size() >= 1 && slug.size() <= 160 && slug.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.size() >= 3 && email.size() <= 200 && email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints (Anti-Update-Gap & Volumetric Guards)
+    // -------------------------------------------------------------------------
+    function isValidPoem(data, poemId) {
+      return data.keys().hasAll([
+          'id', 'slug', 'title', 'content', 'englishTranslation',
+          'categoryId', 'author', 'ownerId', 'creationDate', 'publishedDate',
+          'isPublished', 'isFeatured', 'createdAt', 'updatedAt', 'publishedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'slug', 'title', 'content', 'englishTranslation',
+          'categoryId', 'author', 'ownerId', 'creationDate', 'publishedDate',
+          'isPublished', 'isFeatured', 'createdAt', 'updatedAt', 'publishedAt'
+        ]) &&
+        data.id == poemId &&
+        isValidId(data.id) &&
+        isValidSlug(data.slug) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        data.content is string && data.content.size() >= 1 && data.content.size() <= 25000 &&
+        data.englishTranslation is string && data.englishTranslation.size() <= 25000 &&
+        isValidId(data.categoryId) &&
+        data.author is string && data.author.size() >= 1 && data.author.size() <= 100 &&
+        data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+        data.creationDate is string && data.creationDate.size() >= 1 && data.creationDate.size() <= 32 &&
+        data.publishedDate is string && data.publishedDate.size() <= 32 &&
+        data.isPublished is bool &&
+        data.isFeatured is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        (data.publishedAt == null || data.publishedAt is timestamp);
+    }
+
+    function isValidCategory(data, categoryId) {
+      return data.keys().hasAll([
+          'id', 'slug', 'nameKannada', 'nameEnglish', 'description',
+          'order', 'isPublic', 'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'slug', 'nameKannada', 'nameEnglish', 'description',
+          'order', 'isPublic', 'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == categoryId &&
+        isValidId(data.id) &&
+        isValidId(data.slug) &&
+        data.nameKannada is string && data.nameKannada.size() >= 1 && data.nameKannada.size() <= 100 &&
+        data.nameEnglish is string && data.nameEnglish.size() >= 1 && data.nameEnglish.size() <= 100 &&
+        data.description is string && data.description.size() <= 500 &&
+        data.order is number && data.order >= 0 && data.order <= 999 &&
+        data.isPublic is bool && data.isPublic == true &&
+        data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdminProfile(data, uid) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'penName', 'email', 'role', 'bio', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'displayName', 'penName', 'email', 'role', 'bio', 'createdAt', 'updatedAt'
+        ]) &&
+        data.uid == uid &&
+        data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+        data.penName is string && data.penName.size() >= 1 && data.penName.size() <= 80 &&
+        isValidEmail(data.email) &&
+        data.role is string && data.role == 'admin' &&
+        data.bio is string && data.bio.size() <= 2000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidLibrarySetting(data, settingId) {
+      return data.keys().hasAll(['id', 'initialized', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'initialized', 'createdAt', 'updatedAt']) &&
+        data.id == settingId &&
+        isValidId(data.id) &&
+        data.id.size() <= 64 &&
+        data.initialized is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidContactMessage(data, messageId) {
+      return data.keys().hasAll([
+          'id', 'senderName', 'senderEmail', 'subject', 'message', 'isRead', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'senderName', 'senderEmail', 'subject', 'message', 'isRead', 'createdAt'
+        ]) &&
+        data.id == messageId &&
+        isValidId(data.id) &&
+        data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 120 &&
+        isValidEmail(data.senderEmail) &&
+        data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 200 &&
+        data.message is string && data.message.size() >= 1 && data.message.size() <= 3000 &&
+        data.isRead is bool &&
+        data.createdAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection: poems
+    // -------------------------------------------------------------------------
+    match /poems/{poemId} {
+      // Single-document read: public if published; drafts strictly restricted to admin
+      allow get: if isValidId(poemId) && (
+        resource == null || existing().isPublished == true || isAdmin()
+      );
+
+      // Secure List Query (Zero get()/exists() inside allow list):
+      // Public queries MUST filter where('isPublished', '==', true).
+      // Bootstrapped admin or poem owner may list all poems including drafts.
+      allow list: if existing().isPublished == true ||
+        isBootstrappedAdmin() ||
+        (isVerifiedUser() && existing().ownerId == request.auth.uid);
+
+      // Create: Admin-only, strict blueprint, server timestamps, valid existing category
+      allow create: if isVerifiedUser() &&
+        isValidId(poemId) &&
+        isValidPoem(incoming(), poemId) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isAdmin() &&
+        exists(/databases/$(database)/documents/categories/$(incoming().categoryId));
+
+      // Update: Validation blueprint wraps entire update; immutable id/ownerId/createdAt
+      allow update: if isVerifiedUser() &&
+        isValidId(poemId) &&
+        isValidPoem(incoming(), poemId) &&
+        incoming().id == existing().id &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'slug', 'title', 'content', 'englishTranslation', 'categoryId',
+            'author', 'creationDate', 'publishedDate', 'isPublished',
+            'isFeatured', 'updatedAt', 'publishedAt'
+          ]) &&
+          exists(/databases/$(database)/documents/categories/$(incoming().categoryId))
+        );
+
+      // Delete: Admin-only
+      allow delete: if isVerifiedUser() && isValidId(poemId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection: categories
+    // -------------------------------------------------------------------------
+    match /categories/{categoryId} {
+      // Public literary catalog (non-PII)
+      allow get: if isValidId(categoryId) && (
+        resource == null || existing().isPublic == true || isAdmin()
+      );
+
+      // Secure List Query (Zero get()/exists() inside allow list)
+      allow list: if existing().isPublic == true || isBootstrappedAdmin();
+
+      // Create: Admin-only with strict blueprint & server timestamps
+      allow create: if isVerifiedUser() &&
+        isValidId(categoryId) &&
+        isValidCategory(incoming(), categoryId) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+
+      // Update: Validation blueprint wraps update; immutable id/ownerId/createdAt
+      allow update: if isVerifiedUser() &&
+        isValidId(categoryId) &&
+        isValidCategory(incoming(), categoryId) &&
+        incoming().id == existing().id &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'slug', 'nameKannada', 'nameEnglish', 'description', 'order', 'updatedAt'
+          ])
+        );
+
+      // Delete: Admin-only
+      allow delete: if isVerifiedUser() && isValidId(categoryId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection: adminProfiles (PII Isolated — Strictly Private)
+    // -------------------------------------------------------------------------
+    match /adminProfiles/{uid} {
+      allow get: if isVerifiedUser() && isValidId(uid) && (
+        isBootstrappedAdmin() || (request.auth.uid == uid && isAdmin())
+      );
+
+      allow list: if isBootstrappedAdmin();
+
+      // Prevent self-assigned roles: Only bootstrapped admin may create admin profiles
+      allow create: if isBootstrappedAdmin() &&
+        isValidId(uid) &&
+        isValidAdminProfile(incoming(), uid) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      // Update: Only owner admin or bootstrapped admin; role, uid, email, createdAt immutable
+      allow update: if isVerifiedUser() &&
+        isValidId(uid) &&
+        isValidAdminProfile(incoming(), uid) &&
+        incoming().uid == existing().uid &&
+        incoming().role == existing().role &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (isBootstrappedAdmin() || (request.auth.uid == uid && isAdmin())) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'penName', 'bio', 'updatedAt'
+          ])
+        );
+
+      allow delete: if isBootstrappedAdmin() && isValidId(uid);
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection: librarySettings (Non-PII Bootstrap Flag)
+    // -------------------------------------------------------------------------
+    match /librarySettings/{settingId} {
+      allow get: if isValidId(settingId) && (settingId == 'bootstrap' || isAdmin());
+      allow list: if isBootstrappedAdmin();
+
+      allow create: if isVerifiedUser() &&
+        isValidId(settingId) &&
+        isValidLibrarySetting(incoming(), settingId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+
+      allow update: if isVerifiedUser() &&
+        isValidId(settingId) &&
+        isValidLibrarySetting(incoming(), settingId) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['initialized', 'updatedAt'])
+        );
+
+      allow delete: if isBootstrappedAdmin() && isValidId(settingId);
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection: contactMessages (Public Validated Create; Admin-Only Read/Manage)
+    // -------------------------------------------------------------------------
+    match /contactMessages/{messageId} {
+      allow get: if isVerifiedUser() && isValidId(messageId) && isAdmin();
+      allow list: if isBootstrappedAdmin();
+
+      // Any reader may send a validated contact note with isRead=false and server timestamp
+      allow create: if isValidId(messageId) &&
+        isValidContactMessage(incoming(), messageId) &&
+        incoming().isRead == false &&
+        incoming().createdAt == request.time;
+
+      // Admin may only mark a message as read/unread
+      allow update: if isVerifiedUser() &&
+        isValidId(messageId) &&
+        isValidContactMessage(incoming(), messageId) &&
+        incoming().id == existing().id &&
+        incoming().senderName == existing().senderName &&
+        incoming().senderEmail == existing().senderEmail &&
+        incoming().subject == existing().subject &&
+        incoming().message == existing().message &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          isAdmin() &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['isRead'])
+        );
+
+      allow delete: if isVerifiedUser() && isValidId(messageId) && isAdmin();
+    }
+  }
+}

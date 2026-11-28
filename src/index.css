@@ -1,0 +1,128 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --ivory: #F8F3E9;
+    --cream: #EEE4D3;
+    --dark-brown: #38271F;
+    --deep-chocolate: #241A16;
+    --muted-gold: #B18A51;
+    --antique-bronze: #846232;
+    --soft-beige: #D9C8AE;
+  }
+
+  html {
+    scroll-behavior: smooth;
+    background-color: var(--ivory);
+    color: var(--dark-brown);
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  }
+
+  body {
+    overflow-x: hidden;
+    background-color: var(--ivory);
+    color: var(--dark-brown);
+  }
+
+  :where(a, button, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid var(--antique-bronze);
+    outline-offset: 2px;
+  }
+}
+
+.font-kannada {
+  font-family: 'Noto Serif Kannada', Georgia, serif;
+}
+
+.font-editorial {
+  font-family: 'Cormorant Garamond', Georgia, serif;
+}
+
+.font-ui {
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+}
+
+/* Subtle archival parchment paper grain */
+.parchment-grain {
+  background-image:
+    radial-gradient(ellipse at 20% 0%, rgba(177, 138, 81, 0.09) 0%, transparent 55%),
+    radial-gradient(ellipse at 85% 100%, rgba(177, 138, 81, 0.07) 0%, transparent 50%),
+    url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.032'/%3E%3C/svg%3E");
+}
+
+.parchment-dark {
+  background-image:
+    radial-gradient(ellipse at 70% 20%, rgba(177, 138, 81, 0.14) 0%, transparent 55%),
+    url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+}
+
+/* Floating dust particle keyframes (compositor-only) */
+@keyframes floatDust {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.6;
+  }
+  80% {
+    opacity: 0.42;
+  }
+  100% {
+    transform: translate3d(18px, -72px, 0) scale(0.85);
+    opacity: 0;
+  }
+}
+
+.animate-dust {
+  animation: floatDust var(--dust-duration, 10s) ease-in-out var(--dust-delay, 0s) infinite;
+  will-change: transform, opacity;
+}
+
+/* Gentle animated ambient light sheen across hero parchment texture (compositor-only) */
+@keyframes parchmentDrift {
+  0%,
+  100% {
+    transform: translate3d(-2%, -1%, 0) scale(1);
+    opacity: 0.45;
+  }
+  50% {
+    transform: translate3d(2%, 1.5%, 0) scale(1.04);
+    opacity: 0.72;
+  }
+}
+
+.animate-parchment-drift {
+  animation: parchmentDrift 18s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+/* Custom literary scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #EEE4D3;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #C4AE8E;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #846232;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .animate-dust,
+  .animate-parchment-drift {
+    animation: none !important;
+    opacity: 0.25;
+  }
+}
