@@ -1,3 +1,4 @@
+
 import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
@@ -8,6 +9,7 @@ import { SiteHeader } from './components/SiteHeader';
 import { SiteFooter } from './components/SiteFooter';
 import { AmbientMusicControl } from './components/AmbientMusicControl';
 import { ToastContainer } from './components/ToastContainer';
+import { LiteraryAssistant } from './components/LiteraryAssistant';
 import { HomePage } from './pages/HomePage';
 import { KavanagaluPage } from './pages/KavanagaluPage';
 import { PoemDetailPage } from './pages/PoemDetailPage';
@@ -17,20 +19,27 @@ import { PoemDetailPage } from './pages/PoemDetailPage';
 const CategoriesPage = lazy(() =>
   import('./pages/CategoriesPage').then((m) => ({ default: m.CategoriesPage }))
 );
+
 const FeaturedPage = lazy(() =>
   import('./pages/FeaturedPage').then((m) => ({ default: m.FeaturedPage }))
 );
+
 const AboutPage = lazy(() =>
   import('./pages/AboutPage').then((m) => ({ default: m.AboutPage }))
 );
+
 const ContactPage = lazy(() =>
   import('./pages/ContactPage').then((m) => ({ default: m.ContactPage }))
 );
+
 const NotFoundPage = lazy(() =>
   import('./pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage }))
 );
+
 const AdminDashboardPage = lazy(() =>
-  import('./pages/admin/AdminDashboardPage').then((m) => ({ default: m.AdminDashboardPage }))
+  import('./pages/admin/AdminDashboardPage').then((m) => ({
+    default: m.AdminDashboardPage,
+  }))
 );
 
 const INTRO_SESSION_KEY = 'bns_intro_seen_session_v1';
@@ -46,7 +55,10 @@ function RouteLoadingFallback() {
         <div className="w-10 h-10 mx-auto rounded-full border border-[#B18A51]/70 flex items-center justify-center font-editorial text-xs font-semibold tracking-widest text-[#846232]">
           BNS
         </div>
-        <p className="font-kannada text-sm text-[#6B5447]">ಪುಟವನ್ನು ತೆರೆಯಲಾಗುತ್ತಿದೆ...</p>
+
+        <p className="font-kannada text-sm text-[#6B5447]">
+          ಪುಟವನ್ನು ತೆರೆಯಲಾಗುತ್ತಿದೆ...
+        </p>
       </div>
     </div>
   );
@@ -54,20 +66,24 @@ function RouteLoadingFallback() {
 
 function ScrollToTop() {
   const { pathname } = useLocation();
+
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, [pathname]);
+
   return null;
 }
 
 function AppShell() {
   const location = useLocation();
   const { quotaExceeded } = useLibrary();
+
   const isAdminRoute = location.pathname.startsWith('/admin');
 
   const [showIntro, setShowIntro] = useState<boolean>(() => {
-    // Only auto-show the opening sequence on initial arrival at the homepage once per session
+    // Only auto-show the opening sequence on initial arrival at the homepage once per session.
     if (window.location.pathname !== '/') return false;
+
     try {
       return window.sessionStorage.getItem(INTRO_SESSION_KEY) !== '1';
     } catch {
@@ -77,10 +93,11 @@ function AppShell() {
 
   const handleCompleteIntro = useCallback(() => {
     setShowIntro(false);
+
     try {
       window.sessionStorage.setItem(INTRO_SESSION_KEY, '1');
     } catch {
-      // ignore sessionStorage restrictions
+      // Ignore sessionStorage restrictions.
     }
   }, []);
 
@@ -88,8 +105,9 @@ function AppShell() {
     try {
       window.sessionStorage.removeItem(INTRO_SESSION_KEY);
     } catch {
-      // ignore
+      // Ignore.
     }
+
     setShowIntro(true);
   }, []);
 
@@ -98,7 +116,10 @@ function AppShell() {
       <ScrollToTop />
 
       {!isAdminRoute && (
-        <CinematicIntro visible={showIntro} onComplete={handleCompleteIntro} />
+        <CinematicIntro
+          visible={showIntro}
+          onComplete={handleCompleteIntro}
+        />
       )}
 
       {quotaExceeded && (
@@ -106,8 +127,9 @@ function AppShell() {
           role="alert"
           className="bg-[#5B221B] text-[#F8F3E9] px-5 py-3 text-center text-xs leading-relaxed"
         >
-          Daily Cloud Firestore free-tier quota has been reached. Quotas reset the next day. You
-          can review Spark plan limits in the Firebase Console.
+          Daily Cloud Firestore free-tier quota has been reached. Quotas reset
+          the next day. You can review Spark plan limits in the Firebase
+          Console.
         </div>
       )}
 
@@ -122,7 +144,12 @@ function AppShell() {
       ) : (
         <div className="min-h-screen flex flex-col bg-[#F8F3E9] text-[#38271F]">
           <SiteHeader />
-          <main id="main-content" tabIndex={-1} className="flex-1 focus:outline-none">
+
+          <main
+            id="main-content"
+            tabIndex={-1}
+            className="flex-1 focus:outline-none"
+          >
             <Suspense fallback={<RouteLoadingFallback />}>
               <AnimatePresence mode="wait">
                 <motion.div
@@ -130,7 +157,10 @@ function AppShell() {
                   initial={{ opacity: 0, y: 6 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0 }}
-                  transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                  transition={{
+                    duration: 0.22,
+                    ease: [0.16, 1, 0.3, 1],
+                  }}
                 >
                   <Routes location={location}>
                     <Route path="/" element={<HomePage />} />
@@ -146,8 +176,13 @@ function AppShell() {
               </AnimatePresence>
             </Suspense>
           </main>
+
           <SiteFooter onReplayIntro={handleReplayIntro} />
+
           <AmbientMusicControl />
+
+          {/* Public poetry assistant. Never rendered on admin routes. */}
+          <LiteraryAssistant />
         </div>
       )}
 
