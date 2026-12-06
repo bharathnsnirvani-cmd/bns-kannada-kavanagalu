@@ -1,6 +1,6 @@
 {
   "name": "BNS Kannada Kavanagalu",
   "description": "A timeless digital library of Kannada poetry by BNS (Bharath N S) — ನನ್ನ ಭಾವನೆಗಳು, ನನ್ನ ಪದಗಳು, ನನ್ನ ಕವನಗಳು.",
-  "requestFramePermissions": [],
+  "requestFramePermissions": ["microphone"],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
