@@ -131,7 +131,21 @@ function getUpgradeClientIp(req: http.IncomingMessage): string {
   return req.socket.remoteAddress || 'unknown';
 }
 
-export function attachLiveVoiceWebSocket(server: http.Server): void {
+export interface AttachLiveVoiceOptions {
+  /**
+   * Optional pathname filter for HTTP upgrade requests.
+   * Defaults to LIVE_VOICE_WS_PATH ('/api/live-voice') for shared Express/Vite servers.
+   * Pass null when attaching to a dedicated Vercel WebSocket Function (api/live-voice.ts).
+   */
+  matchPath?: string | null;
+}
+
+export function attachLiveVoiceWebSocket(
+  server: http.Server,
+  options: AttachLiveVoiceOptions = {}
+): void {
+  const matchPath = options.matchPath === undefined ? LIVE_VOICE_WS_PATH : options.matchPath;
+
   const wss = new WebSocketServer({
     noServer: true,
     maxPayload: MAX_WS_PAYLOAD_BYTES,
@@ -140,17 +154,19 @@ export function attachLiveVoiceWebSocket(server: http.Server): void {
   const activeByIp = new Map<string, number>();
 
   server.on('upgrade', (req, socket, head) => {
-    let pathname = '';
-    try {
-      const parsedUrl = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
-      pathname = parsedUrl.pathname;
-    } catch {
-      return;
-    }
+    if (matchPath !== null) {
+      let pathname = '';
+      try {
+        const parsedUrl = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+        pathname = parsedUrl.pathname;
+      } catch {
+        return;
+      }
 
-    // Only handle our dedicated Live Voice path; leave all other upgrade paths untouched
-    if (pathname !== LIVE_VOICE_WS_PATH) {
-      return;
+      // Only handle our dedicated Live Voice path; leave all other upgrade paths untouched
+      if (pathname !== matchPath) {
+        return;
+      }
     }
 
     const clientIp = getUpgradeClientIp(req);

@@ -25,15 +25,14 @@ export default function handler(req: VercelRequestLike, res: VercelResponseLike)
     });
   }
 
-  const externalWsUrl = (process.env.VITE_LIVE_VOICE_WS_URL || '').trim();
-  const hasExternalVoiceRelay = /^wss?:\/\//i.test(externalWsUrl);
+  const configured = isGeminiApiKeyConfigured();
 
   return res.status(200).json({
     success: true,
     ok: true,
-    configured: isGeminiApiKeyConfigured(),
+    configured,
     model: resolvePrimaryGeminiModel(),
-    liveVoiceAvailable: hasExternalVoiceRelay,
+    liveVoiceAvailable: configured,
     liveVoiceModel: LIVE_VOICE_MODEL,
   });
 }

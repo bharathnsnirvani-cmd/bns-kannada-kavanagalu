@@ -462,7 +462,7 @@ export function useLiveVoiceSession({
         outputCtx.state === 'suspended' ? outputCtx.resume() : Promise.resolve(),
       ]);
 
-      // 3. Resolve Live Voice WebSocket URL (supports external Node WS relay for Vercel deployments)
+      // 3. Resolve Live Voice WebSocket URL (same-origin /api/live-voice by default; optional env override)
       const configuredWsUrl = (import.meta.env.VITE_LIVE_VOICE_WS_URL || '').trim();
       let wsUrl = '';
 
@@ -473,12 +473,12 @@ export function useLiveVoiceSession({
             wsUrl = parsed.toString();
           }
         } catch {
-          // Invalid override; fall back to same-origin check below
+          // Invalid override; fall back to same-origin /api/live-voice
         }
       }
 
       if (!wsUrl) {
-        // Check same-origin Live Voice capability (Vercel Serverless Functions do not support WebSockets)
+        // Preflight check verifies server Live Voice readiness cleanly before upgrading
         try {
           const healthRes = await fetch('/api/live-voice/health', {
             method: 'GET',
@@ -497,14 +497,14 @@ export function useLiveVoiceSession({
               teardownMediaAndSocket(false);
               setErrorMessage(
                 healthData.reason ||
-                  'Real-time Live Voice requires a WebSocket-enabled Node.js server. You can continue chatting with BhavaSpandana in text chat or voice dictation.'
+                  'Live Voice Mode is temporarily unavailable right now. Please try again shortly or continue in text chat.'
               );
               setStateSynced('error');
               return;
             }
           }
         } catch {
-          // Proceed to WebSocket attempt if health endpoint check is momentarily unreachable
+          // Proceed to WebSocket connection attempt if health endpoint check is momentarily unreachable
         }
 
         const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';

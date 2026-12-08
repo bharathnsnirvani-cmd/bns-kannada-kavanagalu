@@ -1,4 +1,11 @@
 {
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "fluid": true,
+  "functions": {
+    "api/live-voice.ts": {
+      "maxDuration": 300
+    }
+  },
   "rewrites": [
     {
       "source": "/((?!api/).*)",

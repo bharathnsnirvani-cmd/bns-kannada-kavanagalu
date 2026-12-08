@@ -1,5 +1,8 @@
+import { isGeminiApiKeyConfigured } from '../../server/geminiChat.ts';
+
 const LIVE_VOICE_MODEL = 'gemini-4-live';
 const LIVE_VOICE_WS_PATH = '/api/live-voice';
+const HOBBY_MAX_DURATION_SECONDS = 300;
 
 interface VercelRequestLike {
   method?: string;
@@ -24,14 +27,21 @@ export default function handler(req: VercelRequestLike, res: VercelResponseLike)
     });
   }
 
-  // Vercel Serverless Functions do not support persistent inbound WebSocket upgrades.
+  const configured = isGeminiApiKeyConfigured();
+
   return res.status(200).json({
     success: true,
-    available: false,
+    available: configured,
     model: LIVE_VOICE_MODEL,
     transport: 'websocket',
     path: LIVE_VOICE_WS_PATH,
-    reason:
-      'Real-time Live Voice WebSockets are not supported on Vercel Serverless Functions. Deploy server.ts on a WebSocket-capable Node.js host (such as Cloud Run, Render, or Railway) and configure VITE_LIVE_VOICE_WS_URL in Vercel, or use BhavaSpandana text chat and voice dictation.',
+    fluidComputeRequired: true,
+    maxDurationSeconds: HOBBY_MAX_DURATION_SECONDS,
+    ...(configured
+      ? {}
+      : {
+          reason:
+            'Live Voice Mode is not configured because GEMINI_API_KEY is missing on the server.',
+        }),
   });
 }

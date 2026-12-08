@@ -144,9 +144,18 @@ npm run build
 
 ## 🌍 Deployment
 
-The project is prepared for Firebase Hosting.
+### Vercel (Frontend, Text Chat & Native WebSocket Live Voice)
 
-For deployment, configure Firebase CLI, select the correct Firebase project and run:
+The project deploys directly to Vercel without needing a separate external WebSocket server:
+
+- `vercel.json` enables **Fluid Compute** (`"fluid": true`), sets `maxDuration: 300` on `api/live-voice.ts`, and rewrites non-API routes (`/((?!api/).*)`) to `/index.html` while keeping `/api/chat`, `/api/chat/health`, `/api/live-voice`, and `/api/live-voice/health` mapped to Vercel Functions.
+- Configure `GEMINI_API_KEY` as a **server-side** environment variable in Vercel Project Settings (never prefix with `VITE_`).
+- **Hobby Plan WebSocket Duration Limit:** Vercel Fluid Compute caps each native WebSocket Function connection on the **Hobby plan at 300 seconds (5 minutes)**. When a continuous voice session reaches 5 minutes, Vercel closes the function socket and BhavaSpandana automatically attempts to reconnect seamlessly while preserving your microphone stream and transcript. (Vercel Pro/Enterprise plans support higher `maxDuration` values.)
+- `server.ts` remains available for local development (`npm run dev`) or optional standalone Node.js hosting (`npm start`), and `VITE_LIVE_VOICE_WS_URL` remains available as an optional override if you ever point Live Voice to another host.
+
+### Firebase Hosting (Static Frontend)
+
+For static Firebase Hosting deployment, configure Firebase CLI, select the correct Firebase project and run:
 
 ```bash
 firebase deploy --only hosting
