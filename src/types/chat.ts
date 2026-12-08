@@ -76,6 +76,14 @@ export type LiveVoiceState =
   | 'interrupted'
   | 'error';
 
+export type LiveVoiceConnectionPhase =
+  | 'idle'
+  | 'requesting-mic'
+  | 'connecting'
+  | 'initializing'
+  | 'connected'
+  | 'reconnecting';
+
 export interface LiveTranscriptEntry {
   id: string;
   role: 'user' | 'assistant';

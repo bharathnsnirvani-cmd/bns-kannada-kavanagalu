@@ -14,8 +14,10 @@ const LIVE_VOICE_PRESET = 'Kore';
 
 const MAX_CONCURRENT_SESSIONS_PER_IP = 3;
 const MAX_WS_PAYLOAD_BYTES = 256 * 1024;
-const INIT_TIMEOUT_MS = 15_000;
+const AUTO_INIT_FALLBACK_MS = 3_500;
+const GEMINI_CONNECT_TIMEOUT_MS = 20_000;
 const IDLE_TIMEOUT_MS = 10 * 60 * 1000;
+const HEARTBEAT_INTERVAL_MS = 25_000;
 const SAFE_SLUG_PATTERN = /^[a-zA-Z0-9_-]{1,120}$/;
 
 // Single module-scope liveAi client configured with v1beta (required for Gemini Live BidiGenerateContent)
@@ -131,11 +133,30 @@ function getUpgradeClientIp(req: http.IncomingMessage): string {
   return req.socket.remoteAddress || 'unknown';
 }
 
+function withConnectTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error('GEMINI_CONNECT_TIMEOUT'));
+    }, timeoutMs);
+
+    promise
+      .then((value) => {
+        clearTimeout(timer);
+        resolve(value);
+      })
+      .catch((error: unknown) => {
+        clearTimeout(timer);
+        reject(error);
+      });
+  });
+}
+
 export interface AttachLiveVoiceOptions {
   /**
    * Optional pathname filter for HTTP upgrade requests.
    * Defaults to LIVE_VOICE_WS_PATH ('/api/live-voice') for shared Express/Vite servers.
-   * Pass null when attaching to a dedicated Vercel WebSocket Function (api/live-voice.ts).
+   * Pass null when attaching to a dedicated Vercel WebSocket Function (api/live-voice.ts),
+   * which attaches WebSocketServer directly to the HTTP server per Vercel's documented pattern.
    */
   matchPath?: string | null;
 }
@@ -145,16 +166,23 @@ export function attachLiveVoiceWebSocket(
   options: AttachLiveVoiceOptions = {}
 ): void {
   const matchPath = options.matchPath === undefined ? LIVE_VOICE_WS_PATH : options.matchPath;
-
-  const wss = new WebSocketServer({
-    noServer: true,
-    maxPayload: MAX_WS_PAYLOAD_BYTES,
-  });
-
   const activeByIp = new Map<string, number>();
 
-  server.on('upgrade', (req, socket, head) => {
-    if (matchPath !== null) {
+  // Use Vercel's directly attached WebSocketServer({ server }) for dedicated API routes
+  // and noServer + path filtering when sharing an HTTP server with Express/Vite.
+  const wss =
+    matchPath === null
+      ? new WebSocketServer({
+          server,
+          maxPayload: MAX_WS_PAYLOAD_BYTES,
+        })
+      : new WebSocketServer({
+          noServer: true,
+          maxPayload: MAX_WS_PAYLOAD_BYTES,
+        });
+
+  if (matchPath !== null) {
+    server.on('upgrade', (req, socket, head) => {
       let pathname = '';
       try {
         const parsedUrl = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
@@ -167,30 +195,48 @@ export function attachLiveVoiceWebSocket(
       if (pathname !== matchPath) {
         return;
       }
-    }
 
-    const clientIp = getUpgradeClientIp(req);
-    const currentCount = activeByIp.get(clientIp) || 0;
-    if (currentCount >= MAX_CONCURRENT_SESSIONS_PER_IP) {
-      socket.write('HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\n\r\n');
-      socket.destroy();
-      return;
-    }
+      const clientIp = getUpgradeClientIp(req);
+      const currentCount = activeByIp.get(clientIp) || 0;
+      if (currentCount >= MAX_CONCURRENT_SESSIONS_PER_IP) {
+        socket.write('HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\n\r\n');
+        socket.destroy();
+        return;
+      }
 
-    wss.handleUpgrade(req, socket, head, (ws) => {
-      wss.emit('connection', ws, req);
+      wss.handleUpgrade(req, socket, head, (ws) => {
+        wss.emit('connection', ws, req);
+      });
     });
-  });
+  }
 
   wss.on('connection', (clientWs: WebSocket, req: http.IncomingMessage) => {
     const clientIp = getUpgradeClientIp(req);
-    activeByIp.set(clientIp, (activeByIp.get(clientIp) || 0) + 1);
+    const currentCount = activeByIp.get(clientIp) || 0;
+
+    if (matchPath === null && currentCount >= MAX_CONCURRENT_SESSIONS_PER_IP) {
+      sendJson(clientWs, {
+        type: 'error',
+        code: 'TOO_MANY_SESSIONS',
+        message: 'Too many simultaneous voice sessions are active. Please close another tab and try again.',
+      });
+      try {
+        clientWs.close(1008, 'Too many concurrent sessions');
+      } catch {
+        // ignore
+      }
+      return;
+    }
+
+    activeByIp.set(clientIp, currentCount + 1);
 
     let session: Session | null = null;
     let sessionPromise: Promise<Session> | null = null;
+    let hasStarted = false;
     let isClosing = false;
     let idleTimer: ReturnType<typeof setTimeout> | null = null;
-    let initTimer: ReturnType<typeof setTimeout> | null = null;
+    let autoInitTimer: ReturnType<typeof setTimeout> | null = null;
+    let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
 
     const resetIdleTimer = () => {
       if (idleTimer) clearTimeout(idleTimer);
@@ -207,7 +253,8 @@ export function attachLiveVoiceWebSocket(
       if (isClosing) return;
       isClosing = true;
       if (idleTimer) clearTimeout(idleTimer);
-      if (initTimer) clearTimeout(initTimer);
+      if (autoInitTimer) clearTimeout(autoInitTimer);
+      if (heartbeatTimer) clearInterval(heartbeatTimer);
 
       const remaining = (activeByIp.get(clientIp) || 1) - 1;
       if (remaining <= 0) activeByIp.delete(clientIp);
@@ -231,36 +278,18 @@ export function attachLiveVoiceWebSocket(
       }
     };
 
-    if (!isGeminiApiKeyConfigured()) {
-      sendJson(clientWs, {
-        type: 'error',
-        code: 'API_KEY_MISSING',
-        message: 'Live Voice Mode is not configured because GEMINI_API_KEY is missing on the server.',
-      });
-      cleanup();
-      return;
-    }
-
-    // Require client `init` handshake within INIT_TIMEOUT_MS
-    initTimer = setTimeout(() => {
-      if (!sessionPromise && !isClosing) {
-        sendJson(clientWs, {
-          type: 'error',
-          code: 'INIT_TIMEOUT',
-          message: 'Voice session initialization timed out. Please try again.',
-        });
-        cleanup();
-      }
-    }, INIT_TIMEOUT_MS);
-
-    resetIdleTimer();
-
     const startLiveSession = async (initPayload: Record<string, unknown>) => {
-      if (sessionPromise || isClosing) return;
-      if (initTimer) {
-        clearTimeout(initTimer);
-        initTimer = null;
+      if (hasStarted || isClosing) return;
+      hasStarted = true;
+      if (autoInitTimer) {
+        clearTimeout(autoInitTimer);
+        autoInitTimer = null;
       }
+
+      sendJson(clientWs, {
+        type: 'initializing',
+        model: LIVE_VOICE_MODEL,
+      });
 
       const activePoemSlug =
         typeof initPayload.activePoemSlug === 'string' &&
@@ -274,6 +303,8 @@ export function attachLiveVoiceWebSocket(
           initPayload.categories
         );
 
+        if (isClosing) return;
+
         const systemInstruction = buildLiveVoiceSystemInstruction(
           catalog.poems,
           catalog.categories,
@@ -282,99 +313,102 @@ export function attachLiveVoiceWebSocket(
 
         const liveAi = getLiveAiClient();
 
-        sessionPromise = liveAi.live.connect({
-          model: LIVE_VOICE_MODEL,
-          config: {
-            responseModalities: [Modality.AUDIO],
-            speechConfig: {
-              voiceConfig: {
-                prebuiltVoiceConfig: {
-                  voiceName: LIVE_VOICE_PRESET,
+        sessionPromise = withConnectTimeout(
+          liveAi.live.connect({
+            model: LIVE_VOICE_MODEL,
+            config: {
+              responseModalities: [Modality.AUDIO],
+              speechConfig: {
+                voiceConfig: {
+                  prebuiltVoiceConfig: {
+                    voiceName: LIVE_VOICE_PRESET,
+                  },
                 },
               },
+              inputAudioTranscription: {},
+              outputAudioTranscription: {},
+              systemInstruction,
             },
-            inputAudioTranscription: {},
-            outputAudioTranscription: {},
-            systemInstruction,
-          },
-          callbacks: {
-            onopen: () => {
-              // Ready event is emitted after sessionPromise resolves below so `session` is guaranteed assigned.
-            },
-            onmessage: (message: LiveServerMessage) => {
-              if (isClosing) return;
-              resetIdleTimer();
+            callbacks: {
+              onopen: () => {
+                // Ready event is emitted after sessionPromise resolves below so `session` is guaranteed assigned.
+              },
+              onmessage: (message: LiveServerMessage) => {
+                if (isClosing) return;
+                resetIdleTimer();
 
-              const content = message.serverContent;
-              if (!content) return;
+                const content = message.serverContent;
+                if (!content) return;
 
-              if (content.interrupted) {
-                sendJson(clientWs, { type: 'interrupted' });
-              }
+                if (content.interrupted) {
+                  sendJson(clientWs, { type: 'interrupted' });
+                }
 
-              if (content.inputTranscription?.text) {
-                sendJson(clientWs, {
-                  type: 'inputTranscript',
-                  text: content.inputTranscription.text,
-                });
-              }
-
-              if (content.outputTranscription?.text) {
-                sendJson(clientWs, {
-                  type: 'outputTranscript',
-                  text: content.outputTranscription.text,
-                });
-              }
-
-              for (const part of content.modelTurn?.parts ?? []) {
-                if (part.inlineData?.data) {
+                if (content.inputTranscription?.text) {
                   sendJson(clientWs, {
-                    type: 'audio',
-                    data: part.inlineData.data,
+                    type: 'inputTranscript',
+                    text: content.inputTranscription.text,
                   });
                 }
-              }
 
-              if (content.turnComplete) {
-                sendJson(clientWs, { type: 'turnComplete' });
-              }
-            },
-            onerror: (errEvent) => {
-              if (isClosing) return;
-              const summary = redactError(
-                (errEvent as { message?: string; error?: unknown })?.message ||
-                  (errEvent as { error?: unknown })?.error ||
-                  'Gemini Live connection error'
-              );
-              console.error('[BhavaSpandana Live] Upstream error:', summary);
-              sendJson(clientWs, {
-                type: 'error',
-                code: 'LIVE_UPSTREAM_ERROR',
-                message:
-                  'BhavaSpandana Live Voice encountered a connection issue. You can reconnect or continue in text chat.',
-              });
-            },
-            onclose: (closeEvent) => {
-              if (isClosing) return;
-              const code = (closeEvent as { code?: number })?.code;
-              const reason = (closeEvent as { reason?: string })?.reason || '';
-              if (code && code !== 1000) {
-                console.warn(
-                  `[BhavaSpandana Live] Upstream closed (${code}):`,
-                  redactError(reason)
+                if (content.outputTranscription?.text) {
+                  sendJson(clientWs, {
+                    type: 'outputTranscript',
+                    text: content.outputTranscription.text,
+                  });
+                }
+
+                for (const part of content.modelTurn?.parts ?? []) {
+                  if (part.inlineData?.data) {
+                    sendJson(clientWs, {
+                      type: 'audio',
+                      data: part.inlineData.data,
+                    });
+                  }
+                }
+
+                if (content.turnComplete) {
+                  sendJson(clientWs, { type: 'turnComplete' });
+                }
+              },
+              onerror: (errEvent) => {
+                if (isClosing) return;
+                const summary = redactError(
+                  (errEvent as { message?: string; error?: unknown })?.message ||
+                    (errEvent as { error?: unknown })?.error ||
+                    'Gemini Live connection error'
                 );
-              }
-              sendJson(clientWs, {
-                type: 'closed',
-                reason:
-                  code && code !== 1000
-                    ? 'Live voice connection closed unexpectedly.'
-                    : 'Voice conversation ended.',
-              });
-              cleanup();
+                console.error('[BhavaSpandana Live] Upstream error:', summary);
+                sendJson(clientWs, {
+                  type: 'error',
+                  code: 'LIVE_UPSTREAM_ERROR',
+                  message:
+                    'BhavaSpandana Live Voice encountered a connection issue. You can reconnect or continue in text chat.',
+                });
+              },
+              onclose: (closeEvent) => {
+                if (isClosing) return;
+                const code = (closeEvent as { code?: number })?.code;
+                const reason = (closeEvent as { reason?: string })?.reason || '';
+                if (code && code !== 1000) {
+                  console.warn(
+                    `[BhavaSpandana Live] Upstream closed (${code}):`,
+                    redactError(reason)
+                  );
+                }
+                sendJson(clientWs, {
+                  type: 'closed',
+                  reason:
+                    code && code !== 1000
+                      ? 'Live voice connection closed unexpectedly.'
+                      : 'Voice conversation ended.',
+                });
+                cleanup();
+              },
             },
-          },
-        });
+          }),
+          GEMINI_CONNECT_TIMEOUT_MS
+        );
 
         session = await sessionPromise;
         if (!isClosing) {
@@ -389,22 +423,26 @@ export function attachLiveVoiceWebSocket(
         const summary = redactError(err);
         console.error('[BhavaSpandana Live] Failed to connect:', summary);
         const lower = summary.toLowerCase();
-        const friendlyMessage =
-          lower.includes('api_key') || lower.includes('403') || lower.includes('401')
-            ? 'Unable to authenticate with Gemini Live API. Please verify your server GEMINI_API_KEY.'
-            : lower.includes('429') || lower.includes('quota') || lower.includes('resource_exhausted')
-            ? 'Gemini Live voice quota is currently busy. Please pause a moment and try again.'
-            : 'Unable to start BhavaSpandana Live Voice right now. Please try again.';
+        const isTimeout = summary === 'GEMINI_CONNECT_TIMEOUT';
+        const friendlyMessage = isTimeout
+          ? 'The voice server took too long to connect to Gemini Live. Please check your connection and try again.'
+          : lower.includes('api_key') || lower.includes('403') || lower.includes('401')
+          ? 'Unable to authenticate with Gemini Live API. Please verify your server GEMINI_API_KEY.'
+          : lower.includes('429') || lower.includes('quota') || lower.includes('resource_exhausted')
+          ? 'Gemini Live voice quota is currently busy. Please pause a moment and try again.'
+          : 'Unable to start BhavaSpandana Live Voice right now. Please try again.';
 
         sendJson(clientWs, {
           type: 'error',
-          code: 'LIVE_CONNECT_FAILED',
+          code: isTimeout ? 'GEMINI_CONNECT_TIMEOUT' : 'LIVE_CONNECT_FAILED',
           message: friendlyMessage,
         });
         cleanup();
       }
     };
 
+    // Register socket listeners synchronously BEFORE any async work or outgoing messages
+    // so early client frames (such as `init` sent right on `ws.onopen`) are never dropped.
     clientWs.on('message', (rawData) => {
       if (isClosing) return;
       resetIdleTimer();
@@ -417,6 +455,11 @@ export function attachLiveVoiceWebSocket(
       }
 
       const msgType = typeof parsed.type === 'string' ? parsed.type : '';
+
+      if (msgType === 'ping') {
+        sendJson(clientWs, { type: 'pong' });
+        return;
+      }
 
       if (msgType === 'init') {
         void startLiveSession(parsed);
@@ -432,6 +475,10 @@ export function attachLiveVoiceWebSocket(
       if (msgType === 'audio') {
         const audioBase64 = typeof parsed.data === 'string' ? parsed.data : '';
         if (!audioBase64 || audioBase64.length > 180_000) return;
+
+        if (!hasStarted) {
+          void startLiveSession({});
+        }
 
         if (session) {
           try {
@@ -467,6 +514,10 @@ export function attachLiveVoiceWebSocket(
         const promptText = typeof parsed.text === 'string' ? parsed.text.trim().slice(0, 600) : '';
         if (!promptText) return;
 
+        if (!hasStarted) {
+          void startLiveSession({});
+        }
+
         const dispatchText = (activeSession: Session) => {
           if (isClosing) return;
           try {
@@ -494,5 +545,41 @@ export function attachLiveVoiceWebSocket(
     clientWs.on('error', () => {
       cleanup();
     });
+
+    if (!isGeminiApiKeyConfigured()) {
+      sendJson(clientWs, {
+        type: 'error',
+        code: 'API_KEY_MISSING',
+        message: 'Live Voice Mode is not configured because GEMINI_API_KEY is missing on the server.',
+      });
+      cleanup();
+      return;
+    }
+
+    resetIdleTimer();
+
+    // Keep mobile carrier/proxy WebSocket connections alive with periodic pings
+    heartbeatTimer = setInterval(() => {
+      if (isClosing || clientWs.readyState !== WebSocket.OPEN) return;
+      try {
+        clientWs.ping();
+      } catch {
+        // ignore
+      }
+    }, HEARTBEAT_INTERVAL_MS);
+
+    // Notify client immediately that the WebSocket function is awake and ready for `init`
+    sendJson(clientWs, {
+      type: 'connected',
+      model: LIVE_VOICE_MODEL,
+    });
+
+    // Proactive fallback: if a mobile proxy drops or delays the client's first `init` frame,
+    // automatically initialize with the live public Firestore catalog instead of failing with INIT_TIMEOUT.
+    autoInitTimer = setTimeout(() => {
+      if (!hasStarted && !isClosing) {
+        void startLiveSession({});
+      }
+    }, AUTO_INIT_FALLBACK_MS);
   });
 }

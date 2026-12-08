@@ -32,6 +32,8 @@ function upsertCanonical(href: string): void {
   link.setAttribute('href', href);
 }
 
+export const PRODUCTION_SITE_URL = 'https://bns-kannada-kavanagalu.vercel.app';
+
 export function resolveCanonicalUrl(canonicalPath?: string): string {
   const configuredSiteUrl = (
     (import.meta.env as Record<string, string | undefined>).VITE_SITE_URL || ''
@@ -39,8 +41,14 @@ export function resolveCanonicalUrl(canonicalPath?: string): string {
     .trim()
     .replace(/\/+$/, '');
 
-  const origin =
-    configuredSiteUrl || (typeof window !== 'undefined' ? window.location.origin : '');
+  let origin = configuredSiteUrl;
+  if (!origin && typeof window !== 'undefined') {
+    const hostname = window.location.hostname.toLowerCase();
+    origin = hostname.endsWith('.vercel.app')
+      ? PRODUCTION_SITE_URL
+      : window.location.origin;
+  }
+
   const path =
     canonicalPath ?? (typeof window !== 'undefined' ? window.location.pathname : '/');
 

@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { SITE_TITLE, TAGLINE_ENGLISH, TAGLINE_KANNADA } from '../data/seedData';
+import { resolveCanonicalUrl } from '../hooks/usePageSeo';
 
 const DEFAULT_TITLE = `${SITE_TITLE} — Original Kannada Poetry Archive`;
 const DEFAULT_DESCRIPTION = `Explore original Kannada poetry by BNS (Bharath N S) — ${TAGLINE_KANNADA} ${TAGLINE_ENGLISH}`;
@@ -60,7 +61,7 @@ export function usePageSeo(options: PageSeoOptions): void {
   useEffect(() => {
     const resolvedTitle = title ? `${title} — ${SITE_TITLE}` : DEFAULT_TITLE;
     const resolvedDesc = (description || DEFAULT_DESCRIPTION).slice(0, 160);
-    const canonicalUrl = `${window.location.origin}${window.location.pathname}`;
+    const canonicalUrl = resolveCanonicalUrl();
 
     document.title = resolvedTitle;
     upsertMetaTag('name', 'description', resolvedDesc);

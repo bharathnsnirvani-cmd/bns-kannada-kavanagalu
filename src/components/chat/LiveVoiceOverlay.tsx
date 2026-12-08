@@ -16,13 +16,18 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
-import type { LiveTranscriptEntry, LiveVoiceState } from '../../types/chat';
+import type {
+  LiveTranscriptEntry,
+  LiveVoiceConnectionPhase,
+  LiveVoiceState,
+} from '../../types/chat';
 import { BHAVASPANDANA_IDENTITY } from '../../utils/poemContextAdapter';
 
 interface LiveVoiceOverlayProps {
   isOpen: boolean;
   isMinimized: boolean;
   voiceState: LiveVoiceState;
+  connectionPhase: LiveVoiceConnectionPhase;
   isActive: boolean;
   isConnecting: boolean;
   isReconnecting: boolean;
@@ -55,7 +60,7 @@ const STATE_COPY: Record<
   },
   listening: {
     kannada: 'ಆಲಿಸುತ್ತಿದೆ...',
-    english: 'Listening',
+    english: 'Connected · Listening',
     hint: 'Speak naturally in Kannada, English, or both — no need to press Send.',
   },
   processing: {
@@ -84,6 +89,7 @@ export function LiveVoiceOverlay({
   isOpen,
   isMinimized,
   voiceState,
+  connectionPhase,
   isActive,
   isConnecting,
   isReconnecting,
@@ -139,21 +145,31 @@ export function LiveVoiceOverlay({
   };
 
   const stateMeta = STATE_COPY[voiceState];
-  const displayStatusKannada = isConnecting
-    ? 'ಸಂಪರ್ಕಿಸಲಾಗುತ್ತಿದೆ...'
-    : isReconnecting
-    ? 'ಮರುಸಂಪರ್ಕಿಸಲಾಗುತ್ತಿದೆ...'
-    : isMuted && voiceState === 'listening'
-    ? 'ಮೈಕ್ರೊಫೋನ್ ಮ್ಯೂಟ್ ಆಗಿದೆ'
-    : stateMeta.kannada;
+  const displayStatusKannada =
+    connectionPhase === 'requesting-mic'
+      ? 'ಮೈಕ್ರೊಫೋನ್ ಅನುಮತಿ ಪಡೆಯಲಾಗುತ್ತಿದೆ...'
+      : connectionPhase === 'connecting'
+      ? 'ಸಂಪರ್ಕಿಸಲಾಗುತ್ತಿದೆ...'
+      : connectionPhase === 'initializing'
+      ? 'ಧ್ವನಿ ಸಿದ್ಧಗೊಳಿಸಲಾಗುತ್ತಿದೆ...'
+      : isReconnecting || connectionPhase === 'reconnecting'
+      ? 'ಮರುಸಂಪರ್ಕಿಸಲಾಗುತ್ತಿದೆ...'
+      : isMuted && voiceState === 'listening'
+      ? 'ಮೈಕ್ರೊಫೋನ್ ಮ್ಯೂಟ್ ಆಗಿದೆ'
+      : stateMeta.kannada;
 
-  const displayStatusEnglish = isConnecting
-    ? 'Connecting'
-    : isReconnecting
-    ? 'Reconnecting'
-    : isMuted && voiceState === 'listening'
-    ? 'Muted'
-    : stateMeta.english;
+  const displayStatusEnglish =
+    connectionPhase === 'requesting-mic'
+      ? 'Requesting Microphone'
+      : connectionPhase === 'connecting'
+      ? 'Connecting'
+      : connectionPhase === 'initializing'
+      ? 'Initializing Voice'
+      : isReconnecting || connectionPhase === 'reconnecting'
+      ? 'Reconnecting'
+      : isMuted && voiceState === 'listening'
+      ? 'Connected · Muted'
+      : stateMeta.english;
 
   const dynamicScale =
     voiceState === 'speaking'
@@ -450,7 +466,13 @@ export function LiveVoiceOverlay({
                       </div>
                     ) : (
                       <p className="text-xs sm:text-[13px] text-[#D9C8AE] leading-relaxed">
-                        {isConnecting
+                        {connectionPhase === 'requesting-mic'
+                          ? 'Allow microphone access when prompted by your browser...'
+                          : connectionPhase === 'connecting'
+                          ? 'Connecting to BhavaSpandana Live Voice...'
+                          : connectionPhase === 'initializing'
+                          ? 'Starting BhavaSpandana voice session...'
+                          : isConnecting
                           ? 'Connecting to BhavaSpandana Live Voice...'
                           : isReconnecting
                           ? 'Connection paused — attempting to reconnect automatically...'

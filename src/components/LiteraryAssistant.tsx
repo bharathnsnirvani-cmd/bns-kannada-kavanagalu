@@ -404,6 +404,7 @@ export function LiteraryAssistant() {
         isOpen={isVoiceModeOpen}
         isMinimized={isVoiceMinimized}
         voiceState={liveVoice.voiceState}
+        connectionPhase={liveVoice.connectionPhase}
         isActive={liveVoice.isActive}
         isConnecting={liveVoice.isConnecting}
         isReconnecting={liveVoice.isReconnecting}

@@ -6,6 +6,19 @@
       "maxDuration": 300
     }
   },
+  "redirects": [
+    {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "bns-kannada-kavanagalu-bns23.vercel.app"
+        }
+      ],
+      "destination": "https://bns-kannada-kavanagalu.vercel.app/:path*",
+      "permanent": true
+    }
+  ],
   "rewrites": [
     {
       "source": "/((?!api/).*)",

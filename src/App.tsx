@@ -6,7 +6,6 @@ import { LibraryProvider, useLibrary } from './context/LibraryContext';
 import { CinematicIntro } from './components/CinematicIntro';
 import { SiteHeader } from './components/SiteHeader';
 import { SiteFooter } from './components/SiteFooter';
-import { AmbientMusicControl } from './components/AmbientMusicControl';
 import { LiteraryAssistant } from './components/LiteraryAssistant';
 import { ToastContainer } from './components/ToastContainer';
 import { HomePage } from './pages/HomePage';
@@ -148,7 +147,6 @@ function AppShell() {
             </Suspense>
           </main>
           <SiteFooter onReplayIntro={handleReplayIntro} />
-          <AmbientMusicControl />
           <LiteraryAssistant />
         </div>
       )}
